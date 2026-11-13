@@ -58,14 +58,21 @@ export type OptionGroup = { id: string; label: string; choices: OptionChoice[] }
 
 /** The configurator state that survives a trip through the planner. */
 export type StorefrontConfig = {
-  /** Catalogue SKU that was active (the "standard" entry of the size selector). */
-  sizeLabel: string;
+  /**
+   * Catalogue SKU that was active (the "standard" entry of the size selector).
+   * null when the link names a designed shed: the design is then the whole
+   * shed, and a catalogue size beside it reads as a second, contradicting
+   * answer to "which shed is this?" (a 4.22×3.66 design shared as
+   * `cfg=…size=2x2…`, 2026-11-13).
+   */
+  sizeLabel: string | null;
   /** Index of the chosen choice, per option group. */
   sel: number[];
 };
 
 export function encodeConfig(groups: OptionGroup[], config: StorefrontConfig): string {
-  const q = new URLSearchParams({ v: CONFIG_VERSION, size: config.sizeLabel });
+  const q = new URLSearchParams({ v: CONFIG_VERSION });
+  if (config.sizeLabel) q.set("size", config.sizeLabel);
   groups.forEach((g, i) => {
     const choice = g.choices[config.sel[i] ?? 0];
     if (choice) q.set(g.id, choice.id);
@@ -88,8 +95,9 @@ export function decodeConfig(
   if (!raw) return null;
   const q = new URLSearchParams(raw);
   if (q.get("v") !== CONFIG_VERSION) return null;
+  // No size is a complete config, not a partial one: a link to a designed
+  // shed leaves it out on purpose (see StorefrontConfig.sizeLabel).
   const sizeLabel = q.get("size");
-  if (!sizeLabel) return null;
   return {
     sizeLabel,
     sel: groups.map((g) => {
@@ -132,7 +140,11 @@ export function plannerUrl(
     q.set("length", String(size.depthCm));
     q.set("height", String(heightOf(size)));
   }
-  q.set(CONFIG_PARAM, encodeConfig(groups, config));
+  // No catalogue size in `cfg` on the way out: CAD echoes `cfg` verbatim onto
+  // its "order this" link, and what comes back is a design — so a size here
+  // would return beside a shed of different dimensions (a 4.22×3.66 design
+  // came home as `cfg=…size=2x2…`, 2026-11-13). The design names the shed.
+  q.set(CONFIG_PARAM, encodeConfig(groups, { ...config, sizeLabel: null }));
   return `${CAD_BASE}/?${q.toString()}`;
 }
 
@@ -170,6 +182,9 @@ export function plannerEmbedUrl(size: ShedSizeSpec, designCode?: string | null):
  *   a designed shed without one  -> ?width&length&height  (a footprint)
  *   the catalogue shed           -> nothing; `cfg` already carries the SKU
  *
+ * Only the catalogue shed's link carries `size` inside `cfg`; a designed
+ * shed's link does not, so the address never names two different sheds.
+ *
  * The catalogue shed deliberately does NOT travel as its design code even
  * though it has one: a `design=` link puts the shop into custom mode and
  * frames the standard shed as something the customer drew, which is a lie
@@ -201,7 +216,9 @@ export function shopConfigUrl(
     q.set("length", String(designed.size.depthCm));
     q.set("height", String(heightOf(designed.size)));
   }
-  q.set(CONFIG_PARAM, encodeConfig(groups, config));
+  // A designed shed is named by the link itself; the catalogue size it was
+  // drawn next to is not part of this order and is left out of `cfg`.
+  q.set(CONFIG_PARAM, encodeConfig(groups, designed ? { ...config, sizeLabel: null } : config));
   return `${(origin ?? SITE_URL).replace(/\/$/, "")}/?${q.toString()}`;
 }
 
