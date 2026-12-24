@@ -18,6 +18,7 @@ import { WhatsAppChooserProvider } from "./_components/whatsapp-chooser";
 
 const galleryImages = [
   "/products/real-installation.jpg",
+  "/products/real-installation-double-door.jpg",
   "/products/panel-shed-render.png",
 ];
 
