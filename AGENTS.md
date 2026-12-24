@@ -189,6 +189,10 @@ All configurator state (selected shed, add-on choices, planner URL) lives in
 `SizeProvider` — `BuyPanel`, `ProductDims` and `Product3D` all read it from
 there, so they cannot disagree.
 
+# A commit goes live
+
+Every commit in this checkout deploys to prod by itself (owner, 2026-12-24): `.githooks/post-commit` → `/opt/automateLinux/utilities/autoDeploy/autoDeploy.sh`, which returns to the previous version if the new one fails. Check on dev BEFORE committing.
+
 # Owner price quotes (PDF) — 2026-10-09
 
 The owner can turn the configuration on screen into a numbered PDF quote.
