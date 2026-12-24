@@ -193,14 +193,17 @@ there, so they cannot disagree.
 
 The owner can turn the configuration on screen into a numbered PDF quote.
 
-- The "הפקת הצעת מחיר (PDF)" button sits under the share button for EVERYONE
-  (`_components/owner-quote.tsx`) — the owner quotes on the spot, with the
-  customer, so no detour to another page. The first tap on a device asks for the
-  `ADMIN_TOKEN` password inside the same dialog (same secret as
-  `/admin/orders`); the browser then keeps `ps_owner`, an HMAC of the token, for
-  half a year (rotating the token signs every device out). `/owner` still exists
-  for signing a device in or out. A customer who taps it gets a password field;
+- The "הפקת הצעת מחיר (PDF)" button sits under the share button **only in the
+  owner's own browsers** (`_components/owner-quote.tsx`); customers see nothing
+  (his decision, 2026-12-24). He signs a device in once at `/owner` with
+  `ADMIN_TOKEN` (same secret as `/admin/orders`) and is returned to the shed he
+  was on. The browser keeps `ps_owner`, an HMAC of the token, for 400 days
+  (rotating the token signs every device out). A device that loses the cookie
+  shows "sign in again" there instead (`_components/owner-device.ts`).
   `/api/quotes` refuses anyone without the cookie.
+- **The sign-in renews itself monthly without a visit**:
+  `/opt/automateLinux/utilities/ownerSignIn` (hourly timer on the desktop)
+  re-files the cookie in the desktop's Chrome and, over adb, the phone's.
 - The button opens a form for the customer's details (name required; phone,
   email, installation address, notes) and POSTs to `/api/quotes`, which
   **prices on the server with `lib/price-order.ts` — the same function

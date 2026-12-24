@@ -2,18 +2,16 @@
 
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { useConfiguredOrder, ils } from "./configured-order";
+import { isOwnerDevice, rememberShed, setOwnerDevice } from "./owner-device";
 
 /**
  * "הפקת הצעת מחיר" — the owner's button, on the card where the order was just
  * configured.
  *
- * Visible to everyone, usable only with the password: the owner configures a
- * shed WITH the customer and must be able to quote it on the spot, without a
- * detour to a sign-in page in another tab. The first tap on a device asks for
- * the ADMIN_TOKEN password inside the same dialog; the browser then stays
- * signed in (half a year), so later taps go straight to the form. A customer who
- * taps it meets a password field and nothing else — every quote is still priced
- * and authorised by the server. One tap opens a form for the customer's details; the
+ * Only the owner's own browsers show it; a customer gets nothing at all. He
+ * signs a device in once at /owner. If a device that was signed in loses its
+ * cookie, the button becomes "sign in again" and asks for the password in the
+ * same dialog. The server authorises every quote regardless. One tap opens a form for the customer's details; the
  * server prices the configuration on screen, numbers and stores the quote, and
  * hands back a PDF. On a phone the PDF goes straight to the share sheet, so it
  * can be sent through whatever app the owner chooses; elsewhere it downloads.
@@ -44,9 +42,11 @@ const btn: CSSProperties = {
 type Result = { file: File; number: string };
 
 export default function OwnerQuote() {
-  const { orderRef, total, title } = useConfiguredOrder();
-  /** null = not known yet; the dialog waits for the answer before asking. */
+  const { orderRef, total, title, shareUrl } = useConfiguredOrder();
+  /** null = not known yet, or not known to be anyone's: nothing is shown. */
   const [owner, setOwner] = useState<boolean | null>(null);
+  /** Signed in here once, and no longer. */
+  const [lapsed, setLapsed] = useState(false);
   const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -62,13 +62,20 @@ export default function OwnerQuote() {
     let live = true;
     fetch("/api/owner/session", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d: { owner?: boolean }) => live && setOwner(!!d.owner))
-      // Unknown means "ask": the server still decides on every quote.
-      .catch(() => live && setOwner(false));
+      .then((d: { owner?: boolean }) => {
+        if (!live) return;
+        setOwner(!!d.owner);
+        if (d.owner) setOwnerDevice(true);
+        else setLapsed(isOwnerDevice());
+      })
+      // No answer: his own device still gets its way in, a customer nothing.
+      .catch(() => live && setLapsed(isOwnerDevice()));
     return () => {
       live = false;
     };
   }, []);
+
+  useEffect(() => rememberShed(shareUrl), [shareUrl]);
 
   async function signIn(e: FormEvent) {
     e.preventDefault();
@@ -82,6 +89,7 @@ export default function OwnerQuote() {
       });
       if (res.ok) {
         setOwner(true);
+        setOwnerDevice(true);
         setPassword("");
       } else {
         setError(res.status === 401 ? "סיסמה שגויה" : `הכניסה נכשלה (${res.status})`);
@@ -124,6 +132,7 @@ export default function OwnerQuote() {
           // Signed out since the dialog opened (password rotated, cookie
           // cleared): ask again, keeping everything already typed.
           setOwner(false);
+          setLapsed(true);
           setError("נדרשת סיסמה");
           return;
         }
@@ -167,6 +176,8 @@ export default function OwnerQuote() {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
+  if (!owner && !lapsed) return null;
+
   return (
     <>
       <button
@@ -176,7 +187,7 @@ export default function OwnerQuote() {
         onClick={() => setOpen(true)}
         style={{ ...btn, border: "1px solid #d8dde0", marginTop: 10, fontSize: 15, fontWeight: 600, padding: 12 }}
       >
-        הפקת הצעת מחיר (PDF)
+        {owner ? "הפקת הצעת מחיר (PDF)" : "הצעת מחיר: צריך להתחבר מחדש"}
       </button>
 
       {open && (
@@ -229,9 +240,7 @@ export default function OwnerQuote() {
               {title} — <strong style={{ color: "#2a2a2a" }}>{ils(total)}</strong>{" "}כולל מע&quot;מ
             </p>
 
-            {owner === null ? (
-              <p data-id="owner-quote-checking" style={{ margin: "18px 0 0", color: "#777" }}>רגע…</p>
-            ) : !owner ? (
+            {!owner ? (
               <form data-id="owner-quote-sign-in" onSubmit={signIn}>
                 <label style={label} htmlFor="oq-password">סיסמת מנהל</label>
                 <input

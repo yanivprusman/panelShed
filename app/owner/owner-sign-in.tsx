@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { lastShed, setOwnerDevice } from "../_components/owner-device";
 
 export default function OwnerSignIn({ configured, signedIn }: { configured: boolean; signedIn: boolean }) {
   const [owner, setOwner] = useState(signedIn);
@@ -20,8 +20,9 @@ export default function OwnerSignIn({ configured, signedIn }: { configured: bool
         body: JSON.stringify({ password }),
       });
       if (res.ok) {
-        setOwner(true);
-        setPassword("");
+        setOwnerDevice(true);
+        // Straight back to the shed he was looking at, where the button now is.
+        window.location.assign(lastShed());
       } else {
         setError(res.status === 401 ? "סיסמה שגויה" : `הכניסה נכשלה (${res.status})`);
       }
@@ -33,7 +34,12 @@ export default function OwnerSignIn({ configured, signedIn }: { configured: bool
   }
 
   async function signOut() {
-    await fetch("/api/owner/session", { method: "DELETE" });
+    const res = await fetch("/api/owner/session", { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      setError("ההתנתקות נכשלה");
+      return;
+    }
+    setOwnerDevice(false); // on purpose, so no "sign in again" on the card
     setOwner(false);
   }
 
@@ -59,12 +65,13 @@ export default function OwnerSignIn({ configured, signedIn }: { configured: bool
             <p data-id="owner-signed-in" style={{ color: "#1e8e4a", fontWeight: 600, margin: "0 0 16px" }}>
               מחובר ✓ — בדף המוצר יופיע כפתור &quot;הפקת הצעת מחיר&quot;.
             </p>
-            <Link data-id="owner-back-to-shop" href="/" className="buy-btn" style={{ ...btn, display: "block", textAlign: "center", color: "#fff", textDecoration: "none", boxSizing: "border-box" }}>
+            <button type="button" data-id="owner-back-to-shop" onClick={() => window.location.assign(lastShed())} className="buy-btn" style={{ ...btn, color: "#fff" }}>
               לדף המוצר
-            </Link>
+            </button>
             <button type="button" data-id="owner-sign-out" onClick={signOut} className="share-btn" style={{ ...btn, marginTop: 10 }}>
               התנתקות
             </button>
+            {error && <p data-id="owner-sign-out-error" style={{ color: "#b3261e", margin: "10px 0 0", fontSize: 14 }}>{error}</p>}
           </>
         ) : (
           <form data-id="owner-sign-in-form" onSubmit={signIn}>

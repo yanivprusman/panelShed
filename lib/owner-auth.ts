@@ -15,7 +15,12 @@ import { cookies } from "next/headers";
  */
 
 export const OWNER_COOKIE = "ps_owner";
-export const OWNER_COOKIE_MAX_AGE = 60 * 60 * 24 * 180; // half a year per device
+/**
+ * 400 days, the longest a browser will keep any cookie. Once a month the
+ * owner's desktop re-files it in his own browsers with a fresh 400 days
+ * (automateLinux `utilities/ownerSignIn`), so a device he signed in stays in.
+ */
+export const OWNER_COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
 
 function adminToken(): string | null {
   const t = process.env.ADMIN_TOKEN?.trim();
